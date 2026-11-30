@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
+/// #experimental SMTChecker
+pragma experimental SMTChecker;
 
 import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
 
@@ -92,6 +94,7 @@ contract AmalTransparan is ERC721URIStorage {
         nextTokenId++;
 
         _safeMint(to, tokenId);
+        assert(nextTokenId > tokenId);
 
         // Metadata bersifat opsional
         if (bytes(metadataURI).length > 0) {
@@ -208,6 +211,7 @@ contract AmalTransparan is ERC721URIStorage {
         require(
             donation.status == Status.PENDING,
             "Donasi sudah diproses sebelumnya"
+            
         );
 
         require(
@@ -218,6 +222,8 @@ contract AmalTransparan is ERC721URIStorage {
         donation.purpose = _purpose;
         donation.status = Status.MANAGED;
         donation.timestamp = block.timestamp;
+        
+        assert(donation.status == Status.MANAGED);
 
         emit DonationManaged(
             _donationId,
@@ -280,6 +286,7 @@ contract AmalTransparan is ERC721URIStorage {
 
                     donation.timestamp =
                         block.timestamp;
+                        assert(donation.status == Status.DISTRIBUTED);
                 }
             }
         }
@@ -346,6 +353,7 @@ contract AmalTransparan is ERC721URIStorage {
 
                     donations[ids[i]].timestamp =
                         block.timestamp;
+                    assert(donations[ids[i]].status == Status.VERIFIED);
                 }
             }
         }

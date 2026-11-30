@@ -1,4 +1,3 @@
-
 require("@nomicfoundation/hardhat-toolbox");
 
 module.exports = {
@@ -9,6 +8,16 @@ module.exports = {
       optimizer: {
         enabled: true,
         runs: 200,
+      },
+      modelChecker: {
+        engine: "chc",
+        contracts: {
+          "contracts/AmalTransparan.sol": ["AmalTransparan"]
+        },
+        targets: ["assert", "underflow", "overflow", "divByZero", "outOfBounds"],
+        showProvedSafe: true,
+        showUnproved: true,
+        timeout: 20000
       }
     },
   },
