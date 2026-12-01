@@ -1,5 +1,23 @@
 require("@nomicfoundation/hardhat-toolbox");
 
+const path = require("path");
+const { subtask } = require("hardhat/config");
+const {
+  TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD,
+} = require("hardhat/builtin-tasks/task-names");
+
+subtask(TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD, async (args, hre, runSuper) => {
+  if (args.solcVersion === "0.8.28") {
+    return {
+      compilerPath: path.join(__dirname, "node_modules", "solc", "soljson.js"),
+      isSolcJs: true,
+      version: args.solcVersion,
+      longVersion: "0.8.28+commit.7893614a",
+    };
+  }
+  return runSuper();
+});
+
 module.exports = {
   solidity: {
     version: "0.8.28",
