@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+
 import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
 
 contract AmalTransparan is ERC721URIStorage {
@@ -35,6 +36,7 @@ contract AmalTransparan is ERC721URIStorage {
     mapping(string => uint256[]) public campaignDonations;
     mapping(string => uint256) public campaignBalance;
     mapping(string => uint256) public campaignDistributedTotal;
+    mapping(uint256 => uint256) public donationDistributedAmount;
 
     event DonationCreated(
         uint256 indexed donationId,
@@ -180,6 +182,12 @@ contract AmalTransparan is ERC721URIStorage {
         // Tambahkan saldo campaign
         campaignBalance[_campaignId] += _amount;
 
+        // [SMT] Invarian 1: saldo kampanye selalu >= donasi yang baru masuk
+        assert(campaignBalance[_campaignId] >= _amount);
+
+        // [SMT] Invarian 2: ID donasi selalu sama dengan Token ID NFT
+        assert(donations[tokenId].id == tokenId);
+
         emit DonationCreated(
             tokenId,
             _campaignId,
@@ -215,9 +223,15 @@ contract AmalTransparan is ERC721URIStorage {
             "Tujuan wajib diisi"
         );
 
+        // [SMT] simpan status awal untuk pembuktian
+        Status statusSebelum = donation.status;
+
         donation.purpose = _purpose;
         donation.status = Status.MANAGED;
         donation.timestamp = block.timestamp;
+
+        // [SMT] Invarian 3: tahap donasi hanya boleh maju
+        assert(uint8(donation.status) > uint8(statusSebelum));
 
         emit DonationManaged(
             _donationId,
@@ -225,71 +239,103 @@ contract AmalTransparan is ERC721URIStorage {
         );
     }
 
-    function distributeDonation(
-        string memory _campaignId,
-        string memory _recipient,
-        uint256 _amount
-    )
-        external
-        onlyPengelola
-    {
-        require(
-            campaignDonations[_campaignId].length > 0,
-            "Campaign tidak ditemukan"
-        );
+    
+function distributeDonation(
+    string memory _campaignId,
+    string memory _recipient,
+    uint256 _amount
+)
+    external
+    onlyPengelola
+{
+    require(
+        campaignDonations[_campaignId].length > 0,
+        "Campaign tidak ditemukan"
+    );
 
-        require(
-            bytes(_recipient).length > 0,
-            "Nama penerima wajib diisi"
-        );
+    require(
+        bytes(_recipient).length > 0,
+        "Nama penerima wajib diisi"
+    );
 
-        require(
-            _amount > 0,
-            "Jumlah bantuan tidak valid"
-        );
+    require(
+        _amount > 0,
+        "Jumlah bantuan tidak valid"
+    );
 
-        require(
-            campaignBalance[_campaignId] >= _amount,
-            "Dana tidak mencukupi"
-        );
+    require(
+        campaignBalance[_campaignId] >= _amount,
+        "Dana tidak mencukupi"
+    );
 
-        campaignBalance[_campaignId] -= _amount;
+    uint256 saldoSebelum = campaignBalance[_campaignId];
+    uint256 totalSebelum = campaignDistributedTotal[_campaignId];
 
-        campaignDistributedTotal[_campaignId] += _amount;
+    campaignBalance[_campaignId] -= _amount;
+    campaignDistributedTotal[_campaignId] += _amount;
 
-        uint256[] memory ids =
-            campaignDonations[_campaignId];
+    assert(
+        campaignBalance[_campaignId] +
+        campaignDistributedTotal[_campaignId] ==
+        saldoSebelum + totalSebelum
+    );
 
-        uint256 cumulative = 0;
+    assert(
+        campaignDistributedTotal[_campaignId] ==
+        totalSebelum + _amount
+    );
 
-        for (uint256 i = 0; i < ids.length; i++) {
+    uint256[] memory ids = campaignDonations[_campaignId];
+    uint256 remaining = _amount;
 
-            Donation storage donation =
-                donations[ids[i]];
+    for (uint256 i = 0; i < ids.length; i++) {
+        if (remaining == 0) {
+            break;
+        }
 
-            if (donation.status == Status.MANAGED) {
+        Donation storage donation = donations[ids[i]];
 
-                cumulative += donation.amount;
+        if (donation.status == Status.MANAGED) {
+            uint256 alreadyDistributed =
+                donationDistributedAmount[ids[i]];
+
+            uint256 outstanding =
+                donation.amount - alreadyDistributed;
+
+            if (outstanding > 0) {
+                uint256 allocation;
+
+                if (remaining < outstanding) {
+                    allocation = remaining;
+                } else {
+                    allocation = outstanding;
+                }
+
+                donationDistributedAmount[ids[i]] += allocation;
+                remaining -= allocation;
 
                 if (
-                    cumulative <=
-                    campaignDistributedTotal[_campaignId]
+                    donationDistributedAmount[ids[i]] ==
+                    donation.amount
                 ) {
-                    donation.status =
-                        Status.DISTRIBUTED;
-
-                    donation.timestamp =
-                        block.timestamp;
+                    donation.status = Status.DISTRIBUTED;
+                    donation.timestamp = block.timestamp;
                 }
             }
         }
-
-        emit AssistanceDistributed(
-            _campaignId,
-            _recipient,
-            _amount
-        );
     }
+
+    require(
+        remaining == 0,
+        "Dana donasi terkelola tidak mencukupi"
+    );
+
+    emit AssistanceDistributed(
+        _campaignId,
+        _recipient,
+        _amount
+    );
+}
 
     function verifyDonation(
         string memory _campaignId
@@ -332,6 +378,10 @@ contract AmalTransparan is ERC721URIStorage {
             hasDistributed,
             "Belum ada bantuan yang disalurkan"
         );
+
+        // [SMT] OPSIONAL (temuan M4): hapus tanda // untuk mencoba.
+        // Jika terbukti, artinya 'valid' tidak pernah bernilai false.
+        // assert(valid);
 
         if (valid) {
 

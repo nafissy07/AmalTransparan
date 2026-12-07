@@ -1,0 +1,32 @@
+﻿'npx hardhat clean' running (wd: C:\Blockchain\AmalTransparan)
+'npx hardhat clean --global' running (wd: C:\Blockchain\AmalTransparan)
+'npx hardhat compile --force' running (wd: C:\Blockchain\AmalTransparan)
+slither : INFO:Printers:
+At line:1 char:1
++ slither . --filter-paths node_modules --print human-summary 2>&1 | Ou ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (INFO:Printers::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Compiled with Builder
+Total number of contracts in source files: 1
+Number of contracts in dependencies: 19
+Source lines of code (SLOC) in source files: 322
+Source lines of code (SLOC) in dependencies: 1608
+Number of  assembly lines: 0
+Number of optimization issues: 1
+Number of informational issues: 13
+Number of low issues: 3
+Number of medium issues: 0
+Number of high issues: 0
+
+
+Use: Openzeppelin-ERC721
+ERCs: ERC721, ERC165
+
++----------------+-------------+---------------+------------+--------------+----------+
+| Name           | # functions | ERCS          | ERC20 info | Complex code | Features |
++----------------+-------------+---------------+------------+--------------+----------+
+| AmalTransparan | 64          | ERC165,ERC721 |            | No           |          |
++----------------+-------------+---------------+------------+--------------+----------+
+INFO:Slither:. analyzed (20 contracts)

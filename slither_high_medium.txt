@@ -1,0 +1,10 @@
+﻿'npx hardhat clean' running (wd: C:\Blockchain\AmalTransparan)
+'npx hardhat clean --global' running (wd: C:\Blockchain\AmalTransparan)
+'npx hardhat compile --force' running (wd: C:\Blockchain\AmalTransparan)
+slither : INFO:Slither:. analyzed (20 contracts with 59 detectors), 0 result(s) found
+At line:1 char:1
++ slither . --filter-paths node_modules --exclude-low --exclude-informa ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (INFO:Slither:. ...result(s) found:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+
 import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
 
 contract AmalTransparan is ERC721URIStorage {
@@ -180,6 +181,12 @@ contract AmalTransparan is ERC721URIStorage {
         // Tambahkan saldo campaign
         campaignBalance[_campaignId] += _amount;
 
+        // [SMT] Invarian 1: saldo kampanye selalu >= donasi yang baru masuk
+        assert(campaignBalance[_campaignId] >= _amount);
+
+        // [SMT] Invarian 2: ID donasi selalu sama dengan Token ID NFT
+        assert(donations[tokenId].id == tokenId);
+
         emit DonationCreated(
             tokenId,
             _campaignId,
@@ -215,9 +222,15 @@ contract AmalTransparan is ERC721URIStorage {
             "Tujuan wajib diisi"
         );
 
+        // [SMT] simpan status awal untuk pembuktian
+        Status statusSebelum = donation.status;
+
         donation.purpose = _purpose;
         donation.status = Status.MANAGED;
         donation.timestamp = block.timestamp;
+
+        // [SMT] Invarian 3: tahap donasi hanya boleh maju
+        assert(uint8(donation.status) > uint8(statusSebelum));
 
         emit DonationManaged(
             _donationId,
@@ -253,9 +266,24 @@ contract AmalTransparan is ERC721URIStorage {
             "Dana tidak mencukupi"
         );
 
+        // [SMT] simpan nilai awal untuk pembuktian
+        uint256 saldoSebelum = campaignBalance[_campaignId];
+        uint256 totalSebelum = campaignDistributedTotal[_campaignId];
+
         campaignBalance[_campaignId] -= _amount;
 
         campaignDistributedTotal[_campaignId] += _amount;
+
+        // [SMT] Invarian 4: penyaluran tidak membuat dana hilang atau muncul
+        assert(
+            campaignBalance[_campaignId] +
+            campaignDistributedTotal[_campaignId] ==
+            saldoSebelum + totalSebelum
+        );
+        assert(
+            campaignDistributedTotal[_campaignId] ==
+            totalSebelum + _amount
+        );
 
         uint256[] memory ids =
             campaignDonations[_campaignId];
@@ -332,6 +360,10 @@ contract AmalTransparan is ERC721URIStorage {
             hasDistributed,
             "Belum ada bantuan yang disalurkan"
         );
+
+        // [SMT] OPSIONAL (temuan M4): hapus tanda // untuk mencoba.
+        // Jika terbukti, artinya 'valid' tidak pernah bernilai false.
+        // assert(valid);
 
         if (valid) {
 
