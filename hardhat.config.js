@@ -1,4 +1,6 @@
 
+require("dotenv").config();
+
 const { subtask } = require("hardhat/config");
 const {
   TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD
@@ -7,7 +9,6 @@ const {
 require("@nomicfoundation/hardhat-toolbox");
 
 // Paksa Hardhat memakai soljson.js yang menyertakan Z3
-// awalnya ini = if (solcVersion === "0.8.20") 
 subtask(TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD).setAction(
   async ({ solcVersion }, hre, runSuper) => {
     if (solcVersion === "0.8.20") {
@@ -44,6 +45,16 @@ module.exports = {
         ],
         timeout: 20000
       }
+    }
+  },
+
+  networks: {
+    sepolia: {
+      url: process.env.SEPOLIA_RPC_URL,
+      chainId: 11155111,
+      accounts: process.env.DEPLOYER_PRIVATE_KEY
+        ? [process.env.DEPLOYER_PRIVATE_KEY]
+        : []
     }
   }
 };

@@ -1,10 +1,19 @@
-
-const { ethers } = require("hardhat");
+const { ethers, network } = require("hardhat");
 const fs = require("fs");
 const path = require("path");
 
 async function main() {
     console.log("Memulai deployment AmalTransparan...");
+
+    const [deployer] = await ethers.getSigners();
+    const balance = await ethers.provider.getBalance(deployer.address);
+
+    console.log("Deployer:", deployer.address);
+    console.log("Saldo:", ethers.formatEther(balance), "ETH");
+
+    if (balance === 0n) {
+        throw new Error("Saldo 0. Ambil Sepolia ETH dari faucet dulu.");
+    }
 
     const AmalTransparan = await ethers.getContractFactory("AmalTransparan");
     const amal = await AmalTransparan.deploy();
@@ -12,13 +21,13 @@ async function main() {
     await amal.waitForDeployment();
 
     const contractAddress = await amal.getAddress();
-    const network = await ethers.provider.getNetwork();
+    const net = await ethers.provider.getNetwork();
 
     const deploymentData = {
         contractName: "AmalTransparan",
         address: contractAddress,
-        network: "localhost",
-        chainId: Number(network.chainId)
+        network: network.name,
+        chainId: Number(net.chainId)
     };
 
     const deploymentPath = path.join(__dirname, "..", "deployment.json");
@@ -31,8 +40,8 @@ async function main() {
     console.log("==================================");
     console.log("AmalTransparan berhasil di-deploy!");
     console.log("Alamat kontrak:", contractAddress);
-    console.log("Network:", "localhost");
-    console.log("Chain ID:", Number(network.chainId));
+    console.log("Network:", network.name);
+    console.log("Chain ID:", Number(net.chainId));
     console.log("Alamat tersimpan di deployment.json");
     console.log("==================================");
 }

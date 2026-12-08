@@ -1,21 +1,25 @@
-node_modules
+
+# Environment variables and secrets
 .env
 
+# Node.js dependencies
+node_modules/
+
 # Hardhat files
-/cache
-/artifacts
+/cache/
+/artifacts/
 
 # TypeChain files
-/typechain
-/typechain-types
+/typechain/
+/typechain-types/
 
-# solidity-coverage files
-/coverage
+# Solidity coverage files
+/coverage/
 /coverage.json
 
-# Hardhat Ignition default folder for deployments against a local node
-ignition/deployments/chain-31337
+# Hardhat Ignition deployments
+/ignition/deployments/chain-31337/
 
+# Python files
 __pycache__/
 *.pyc
-/cache

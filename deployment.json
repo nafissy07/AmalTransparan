@@ -1,6 +1,6 @@
 {
     "contractName": "AmalTransparan",
-    "address": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-    "network": "localhost",
-    "chainId": 31337
+    "address": "0x73e6Ddf14EC793F2F86283fcc53410843d2Ac873",
+    "network": "sepolia",
+    "chainId": 11155111
 }
