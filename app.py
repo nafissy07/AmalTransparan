@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import pandas as pd
 import json
@@ -5,6 +6,8 @@ from datetime import datetime
 from html import escape
 from blockchain_connector import hubungkan_blockchain
 from streamlit_js_eval import streamlit_js_eval
+
+CHAIN_ID_SEPOLIA = 11155111
 
 # ==========================================
 # KONFIGURASI HALAMAN
@@ -822,7 +825,7 @@ h("""
 </div>
 </div>
 <div class="brand-right">
-<span class="pill">Hardhat Local</span>
+<span class="pill">Sepolia Testnet</span>
 <span class="pill">Smart Contract</span>
 <span class="pill">NFT Bukti Donasi</span>
 </div>
@@ -990,16 +993,16 @@ if wallet_ringkas:
 
             alamat_pendek = wallet["account"][:6] + "…" + wallet["account"][-4:]
 
-            if wallet.get("chainId") == 31337:
+            if wallet.get("chainId") == CHAIN_ID_SEPOLIA:
                 h(
                     '<div class="wallet-bar"><span class="wdot on"></span>'
                     f'<b>{alamat_pendek}</b>'
-                    f'<span>{float(wallet["balanceEth"]):.4f} ETH</span></div>'
+                    f'<span>{float(wallet["balanceEth"]):.4f} SepoliaETH</span></div>'
                 )
             else:
                 h(
                     '<div class="wallet-bar"><span class="wdot warn"></span>'
-                    '<span>Pilih jaringan Hardhat Local di MetaMask</span></div>'
+                    '<span>Pilih jaringan Sepolia di MetaMask</span></div>'
                 )
 
         else:
@@ -1046,11 +1049,11 @@ elif wallet_penuh:
             st.write("**Alamat Wallet:**")
             st.code(alamat_wallet)
 
-            if chain_id_wallet == 31337:
-                st.success("Jaringan sesuai: Hardhat Local.")
+            if chain_id_wallet == CHAIN_ID_SEPOLIA:
+                st.success("Jaringan sesuai: Sepolia.")
             else:
                 st.warning(
-                    "Pilih jaringan Hardhat Local pada MetaMask."
+                    "Pilih jaringan Sepolia pada MetaMask."
                 )
 
     else:
@@ -1074,7 +1077,7 @@ try:
     w3, kontrak = koneksi_kontrak()
 
     if menu_pilihan == M_INFO:
-        st.success("Blockchain Hardhat berhasil terhubung!")
+        st.success("Blockchain Sepolia berhasil terhubung!")
 
     alamat_pengelola = kontrak.functions.pengelola().call()
 
@@ -1085,23 +1088,24 @@ try:
     seluruh_id = []
     log_donasi = []
 
-    event_donasi = kontrak.events.DonationCreated()
-
+    # Baca ID donasi langsung dari mapping (tidak bergantung pada eth_getLogs,
+    # karena free tier RPC membatasi rentang blok)
     try:
-        log_donasi = event_donasi.get_logs(
-            from_block=0,
+        nomor = 1
+        while int(kontrak.functions.donations(nomor).call()[0]) != 0:
+            seluruh_id.append(nomor)
+            nomor += 1
+    except Exception as error:
+        st.warning("Data donasi belum dapat dibaca: " + str(error))
+
+    # Log event hanya untuk nomor blok & hash transaksi (opsional)
+    try:
+        log_donasi = kontrak.events.DonationCreated().get_logs(
+            from_block=int(os.getenv("DEPLOY_BLOCK", "0")),
             to_block="latest"
         )
-
-        seluruh_id = sorted({
-            int(log["args"]["donationId"])
-            for log in log_donasi
-        })
-
-    except Exception as error:
-        st.warning(
-            "Riwayat event belum dapat dibaca: " + str(error)
-        )
+    except Exception:
+        log_donasi = []
 
     daftar_donasi = []
 
@@ -1311,8 +1315,8 @@ try:
             elif not wallet or "account" not in wallet:
                 st.error("Hubungkan MetaMask terlebih dahulu.")
 
-            elif wallet.get("chainId") != 31337:
-                st.error("Pilih jaringan Hardhat Local di MetaMask.")
+            elif wallet.get("chainId") != CHAIN_ID_SEPOLIA:
+                st.error("Pilih jaringan Sepolia di MetaMask.")
 
             else:
                 try:
@@ -1468,8 +1472,8 @@ try:
                 elif not wallet_kelola or "account" not in wallet_kelola:
                     st.error("Hubungkan MetaMask terlebih dahulu.")
 
-                elif wallet_kelola.get("chainId") != 31337:
-                    st.error("Pilih jaringan Hardhat Local.")
+                elif wallet_kelola.get("chainId") != CHAIN_ID_SEPOLIA:
+                    st.error("Pilih jaringan Sepolia.")
 
                 elif wallet_kelola["account"].lower() != alamat_pengelola.lower():
                     st.error(
@@ -1663,8 +1667,8 @@ try:
                 elif not wallet_penyaluran:
                     st.error("Hubungkan MetaMask terlebih dahulu.")
 
-                elif wallet_penyaluran.get("chainId") != 31337:
-                    st.error("Pilih jaringan Hardhat Local.")
+                elif wallet_penyaluran.get("chainId") != CHAIN_ID_SEPOLIA:
+                    st.error("Pilih jaringan Sepolia.")
 
                 elif wallet_penyaluran.get("account", "").lower() != (
                     alamat_pengelola.lower()
@@ -1826,8 +1830,8 @@ try:
                 if not wallet_verifikasi or "account" not in wallet_verifikasi:
                     st.error("Hubungkan MetaMask terlebih dahulu.")
 
-                elif wallet_verifikasi.get("chainId") != 31337:
-                    st.error("Pilih jaringan Hardhat Local.")
+                elif wallet_verifikasi.get("chainId") != CHAIN_ID_SEPOLIA:
+                    st.error("Pilih jaringan Sepolia.")
 
                 elif wallet_verifikasi["account"].lower() != alamat_pengawas.lower():
                     st.error(
@@ -1975,8 +1979,8 @@ try:
             if not wallet_pengelola or "account" not in wallet_pengelola:
                 st.error("Hubungkan MetaMask terlebih dahulu.")
 
-            elif wallet_pengelola.get("chainId") != 31337:
-                st.error("Pilih jaringan Hardhat Local.")
+            elif wallet_pengelola.get("chainId") != CHAIN_ID_SEPOLIA:
+                st.error("Pilih jaringan Sepolia.")
 
             elif wallet_pengelola["account"].lower() != alamat_pengelola.lower():
                 st.error("Gunakan akun MetaMask milik pengelola.")
@@ -2712,7 +2716,7 @@ try:
 
         with col4:
             st.info(
-                f"**Jaringan:** Hardhat Local\n\n"
+                f"**Jaringan:** Sepolia Testnet\n\n"
                 f"**Chain ID:** {w3.eth.chain_id}\n\n"
                 f"**Jumlah Blok:** {w3.eth.block_number}"
             )
@@ -2739,7 +2743,7 @@ except Exception as error:
     st.code(str(error))
 
     st.info(
-        "Pastikan Hardhat Node sedang berjalan dan alamat "
+        "Pastikan RPC Sepolia di .env benar dan alamat "
         "smart contract sesuai dengan jaringan yang aktif."
     )
 

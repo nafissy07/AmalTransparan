@@ -1,112 +1,42 @@
-
+import os
 import json
 from pathlib import Path
 from web3 import Web3
+from dotenv import load_dotenv
 
-# Folder utama proyek
-BASE_DIR = Path(__file__).resolve().parent
+BASE = Path(__file__).parent
+load_dotenv(BASE / ".env")
 
-# Alamat jaringan Hardhat lokal
-RPC_URL = "http://127.0.0.1:8545"
-
-# Lokasi file deployment dan ABI
-DEPLOYMENT_PATH = BASE_DIR / "deployment.json"
-
-ABI_PATH = (
-    BASE_DIR
-    / "artifacts"
-    / "contracts"
-    / "AmalTransparan.sol"
-    / "AmalTransparan.json"
-)
+CHAIN_ID_SEPOLIA = 11155111
 
 
 def hubungkan_blockchain():
-    """Menghubungkan Python ke blockchain Hardhat."""
+    rpc_url = os.getenv("SEPOLIA_RPC_URL")
+    if not rpc_url:
+        raise RuntimeError("SEPOLIA_RPC_URL belum diisi di file .env")
 
-    # Periksa file deployment
-    if not DEPLOYMENT_PATH.exists():
-        raise FileNotFoundError(
-            f"File deployment tidak ditemukan: {DEPLOYMENT_PATH}"
-        )
-
-    # Baca alamat kontrak dari deployment.json
-    with open(DEPLOYMENT_PATH, "r", encoding="utf-8") as file:
-        deployment = json.load(file)
-
-    contract_address = Web3.to_checksum_address(
-        deployment["address"]
-    )
-
-    expected_chain_id = int(deployment["chainId"])
-
-    # Periksa file ABI
-    if not ABI_PATH.exists():
-        raise FileNotFoundError(
-            f"File ABI tidak ditemukan: {ABI_PATH}"
-        )
-
-    with open(ABI_PATH, "r", encoding="utf-8") as file:
-        data_artifact = json.load(file)
-
-    # Hubungkan ke Hardhat
-    w3 = Web3(Web3.HTTPProvider(RPC_URL))
-
+    w3 = Web3(Web3.HTTPProvider(rpc_url))
     if not w3.is_connected():
-        raise ConnectionError(
-            "Blockchain tidak terhubung. Pastikan Hardhat Node berjalan."
-        )
+        raise RuntimeError("Tidak bisa terhubung ke RPC Sepolia. Cek SEPOLIA_RPC_URL.")
 
-    # Pastikan jaringan sesuai
-    if w3.eth.chain_id != expected_chain_id:
-        raise ValueError(
-            f"Chain ID tidak sesuai. "
-            f"Seharusnya {expected_chain_id}, "
-            f"tetapi terhubung ke {w3.eth.chain_id}."
-        )
+    if w3.eth.chain_id != CHAIN_ID_SEPOLIA:
+        raise RuntimeError(f"RPC bukan Sepolia (chain id {w3.eth.chain_id}).")
 
-    # Pastikan smart contract tersedia
-    if len(w3.eth.get_code(contract_address)) == 0:
-        raise ValueError(
-            "Smart contract tidak ditemukan pada alamat deployment."
-        )
+    alamat = os.getenv("CONTRACT_ADDRESS")
+    if not alamat:
+        path_deploy = BASE / "deployment.json"
+        if path_deploy.exists():
+            alamat = json.loads(path_deploy.read_text())["address"]
+    if not alamat:
+        raise RuntimeError("CONTRACT_ADDRESS belum diisi di .env")
 
-    # Buat objek kontrak
+    with open(BASE / "contracts" / "Contract.json", encoding="utf-8") as f:
+        abi = json.load(f)
+    if isinstance(abi, dict):  # kalau yang disalin artifact utuh
+        abi = abi["abi"]
+
     kontrak = w3.eth.contract(
-        address=contract_address,
-        abi=data_artifact["abi"]
+        address=Web3.to_checksum_address(alamat),
+        abi=abi
     )
-
     return w3, kontrak
-
-
-def ambil_donasi(donation_id):
-    """Mengambil satu data donasi berdasarkan ID."""
-
-    w3, kontrak = hubungkan_blockchain()
-
-    data = kontrak.functions.getDonation(int(donation_id)).call()
-
-    return {
-        "id": data[0],
-        "campaign_id": data[1],
-        "nama_donatur": data[2],
-        "alamat_donatur": data[3],
-        "jumlah": data[4],
-        "tujuan": data[5],
-        "status": data[6],
-        "timestamp": data[7],
-    }
-
-
-if __name__ == "__main__":
-    try:
-        w3, kontrak = hubungkan_blockchain()
-
-        print("Koneksi blockchain berhasil!")
-        print("Chain ID:", w3.eth.chain_id)
-        print("Alamat kontrak:", kontrak.address)
-        print("Alamat pengelola:", kontrak.functions.pengelola().call())
-
-    except Exception as error:
-        print("Terjadi kesalahan:", error)
