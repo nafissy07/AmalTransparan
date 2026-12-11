@@ -95,6 +95,17 @@ DEPLOY_BLOCK = int(
 # jumlah blok; nilainya bisa diatur lewat env/secrets LOG_CHUNK_SIZE.
 LOG_CHUNK_SIZE = int(_secret("LOG_CHUNK_SIZE", 2000))
 
+# RPC khusus pembacaan event (eth_getLogs). Alchemy free tier membatasi
+# eth_getLogs hanya 10 blok per permintaan, sehingga riwayat event tidak
+# bisa dibaca dengan RPC tersebut. Bila RPC utama gagal, pembacaan event
+# diulang memakai RPC publik yang masih menyimpan riwayat blok terbaru.
+_LOG_RPC_DEFAULT = (
+    "https://ethereum-sepolia-rpc.publicnode.com"
+    if CHAIN_ID == 11155111
+    else None
+)
+LOG_RPC_URL = _secret("LOG_RPC_URL", None) or _LOG_RPC_DEFAULT
+
 
 def nama_jaringan(chain_id):
     if int(chain_id) == 11155111:
@@ -175,26 +186,19 @@ def hubungkan_blockchain():
     return w3, kontrak
 
 
-def ambil_log_donasi(w3, kontrak, ukuran_chunk=None):
-    """Membaca event DonationCreated secara bertahap per rentang blok.
+def _kumpulkan_log(
+    event_donasi,
+    blok_akhir,
+    ukuran_chunk,
+    mulai=None,
+    hasil=None
+):
+    """Baca event per rentang blok, perkecil rentang bila ditolak RPC."""
 
-    RPC publik seperti Alchemy/PublicNode membatasi jumlah blok per
-    eth_getLogs. Pembacaan dari blok 0 sampai latest bisa ditolak, jadi
-    event dibaca per chunk mulai dari DEPLOY_BLOCK. Jika provider menolak
-    rentang tertentu, ukuran chunk diperkecil otomatis.
-    """
+    if mulai is None:
+        mulai = DEPLOY_BLOCK
 
-    if ukuran_chunk is None:
-        ukuran_chunk = LOG_CHUNK_SIZE
-
-    event_donasi = kontrak.events.DonationCreated()
-    blok_akhir = w3.eth.block_number
-    mulai = DEPLOY_BLOCK
-
-    if mulai > blok_akhir:
-        return []
-
-    hasil = []
+    hasil = list(hasil) if hasil else []
 
     while mulai <= blok_akhir:
         selesai = min(mulai + ukuran_chunk - 1, blok_akhir)
@@ -215,6 +219,96 @@ def ambil_log_donasi(w3, kontrak, ukuran_chunk=None):
         mulai = selesai + 1
 
     return hasil
+
+
+# Ditandai True bila RPC utama terbukti tidak mendukung eth_getLogs
+# (mis. Alchemy free tier: maksimal 10 blok per permintaan), agar
+# percobaan berikutnya langsung memakai LOG_RPC_URL.
+_log_rpc_utama_gagal = False
+_w3_log_cache = None
+
+
+def _provider_log():
+    """Web3 untuk pembacaan event (LOG_RPC_URL)."""
+
+    global _w3_log_cache
+
+    if _w3_log_cache is None:
+        _w3_log_cache = Web3(
+            Web3.HTTPProvider(LOG_RPC_URL, request_kwargs={"timeout": 30})
+        )
+
+    return _w3_log_cache
+
+
+def ambil_log_donasi(w3, kontrak, ukuran_chunk=None):
+    """Membaca event DonationCreated secara bertahap per rentang blok.
+
+    RPC publik seperti Alchemy/PublicNode membatasi jumlah blok per
+    eth_getLogs. Pembacaan dari blok 0 sampai latest bisa ditolak, jadi
+    event dibaca per chunk mulai dari DEPLOY_BLOCK. Jika provider menolak
+    rentang tertentu, ukuran chunk diperkecil otomatis. Bila RPC utama
+    tetap menolak (mis. Alchemy free tier hanya 10 blok), pembacaan
+    dilanjutkan memakai LOG_RPC_URL dan percobaan berikutnya langsung
+    memakai RPC tersebut.
+    """
+
+    global _log_rpc_utama_gagal
+
+    if ukuran_chunk is None:
+        ukuran_chunk = LOG_CHUNK_SIZE
+
+    event_donasi = kontrak.events.DonationCreated()
+
+    if not _log_rpc_utama_gagal:
+
+        try:
+            kepala = w3.eth.block_number
+            mulai = DEPLOY_BLOCK
+            hasil = []
+
+            # Satu permintaan pertama sekaligus menjadi uji batas
+            # provider, sehingga tidak ada rentang yang dibaca dua kali.
+            if mulai <= kepala:
+                selesai = min(mulai + ukuran_chunk - 1, kepala)
+                hasil = list(
+                    event_donasi.get_logs(
+                        from_block=mulai,
+                        to_block=selesai
+                    )
+                )
+                mulai = selesai + 1
+
+            return _kumpulkan_log(
+                event_donasi,
+                kepala,
+                ukuran_chunk,
+                mulai=mulai,
+                hasil=hasil
+            )
+
+        except Exception:
+            if not LOG_RPC_URL or LOG_RPC_URL == RPC_URL:
+                # Tanpa RPC cadangan: ulangi dengan penyusutan otomatis.
+                return _kumpulkan_log(
+                    event_donasi,
+                    w3.eth.block_number,
+                    LOG_CHUNK_SIZE
+                )
+
+            _log_rpc_utama_gagal = True
+
+    w3_log = _provider_log()
+    kontrak_log = w3_log.eth.contract(
+        address=kontrak.address,
+        abi=kontrak.abi
+    )
+
+    return _kumpulkan_log(
+        kontrak_log.events.DonationCreated(),
+        w3_log.eth.block_number,
+        ukuran_chunk
+    )
 
 
 def ambil_id_donasi(kontrak, batas=1000):

@@ -1192,8 +1192,9 @@ try:
     except Exception as error:
         st.warning(
             "Riwayat event belum dapat dibaca: " + str(error)
-            + " RPC ini tidak menyimpan riwayat penuh. Gunakan RPC seperti "
-            "Alchemy, atau daftar donasi dimuat tanpa nomor blok/hash."
+            + " Daftar donasi dimuat tanpa nomor blok/hash. Jika provider "
+            "membatasi eth_getLogs, isi LOG_RPC_URL dengan RPC yang "
+            "mendukung pembacaan riwayat blok."
         )
 
         # Fallback: baca ID donasi langsung dari kontrak (tanpa event).
