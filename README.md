@@ -2,6 +2,9 @@
 
 **Transparansi donasi, membangun kepercayaan.**
 
+- **Aplikasi online:** https://amaltransparankel2.streamlit.app
+- **Smart contract (Sepolia):** [`0x9740Eef1148078D1839a08673661317882bB0b4f`](https://sepolia.etherscan.io/address/0x9740Eef1148078D1839a08673661317882bB0b4f)
+
 ## Tentang proyek
 
 Sering kali orang ragu berdonasi karena tidak tahu ke mana uangnya pergi. Setelah donasi diberikan, donatur jarang mendapat kabar apakah dana benar-benar sampai kepada yang membutuhkan. AmalTransparan dibuat untuk menjawab masalah itu.
@@ -231,6 +234,8 @@ streamlit run app.py
 2. Buka https://share.streamlit.io, pilih **Create app**, lalu arahkan ke repository, branch, dan entry point `app.py`.
 3. Isi Secrets dengan `SEPOLIA_RPC_URL`, `CONTRACT_ADDRESS`, `CHAIN_ID`, dan `DEPLOY_BLOCK`.
 4. Klik **Deploy**, lalu uji seluruh fungsi dari URL online.
+
+Aplikasi hasil deploy tersedia di https://amaltransparankel2.streamlit.app (repo `nafissy07/AmalTransparan`, branch `main`, entry point `app.py`).
 
 ### Mode lokal (opsional)
 
