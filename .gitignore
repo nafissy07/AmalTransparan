@@ -1,6 +1,11 @@
+.venv/
+.venv/**/
+venv/
 
 # Environment variables and secrets
 .env
+.streamlit/secrets.toml
+!.streamlit/secrets.toml.example
 
 # Node.js dependencies
 node_modules/

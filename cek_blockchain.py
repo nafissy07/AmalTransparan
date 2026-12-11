@@ -1,24 +1,18 @@
 import json
-from pathlib import Path
+
 from web3 import Web3
 
-# ==========================================
-# KONFIGURASI BLOCKCHAIN
-# ==========================================
-
-RPC_URL = "http://127.0.0.1:8545"
-
-ALAMAT_KONTRAK = Web3.to_checksum_address(
-    "0x5FbDB2315678afecb367f032d93F642f64180aa3"
+from blockchain_connector import (
+    RPC_URL,
+    CONTRACT_ADDRESS,
+    CHAIN_ID,
+    NAMA_JARINGAN,
+    _pilih_abi_path,
 )
 
-ABI_PATH = (
-    Path(__file__).parent
-    / "artifacts"
-    / "contracts"
-    / "AmalTransparan.sol"
-    / "AmalTransparan.json"
-)
+# Alamat kontrak diambil dari konfigurasi yang sama dengan aplikasi
+# (secrets/env atau deployment.json).
+ALAMAT_KONTRAK = Web3.to_checksum_address(CONTRACT_ADDRESS)
 
 
 # ==========================================
@@ -26,16 +20,12 @@ ABI_PATH = (
 # ==========================================
 
 def baca_abi():
-    if not ABI_PATH.exists():
-        raise FileNotFoundError(
-            f"File ABI tidak ditemukan: {ABI_PATH}\n"
-            "Pastikan smart contract sudah dikompilasi."
-        )
+    abi_path = _pilih_abi_path()
 
-    with open(ABI_PATH, "r", encoding="utf-8") as file:
+    with open(abi_path, "r", encoding="utf-8") as file:
         artifact = json.load(file)
 
-    return artifact["abi"]
+    return artifact if isinstance(artifact, list) else artifact["abi"]
 
 
 # ==========================================
@@ -43,12 +33,23 @@ def baca_abi():
 # ==========================================
 
 def hubungkan_blockchain():
-    w3 = Web3(Web3.HTTPProvider(RPC_URL))
+    w3 = Web3(
+        Web3.HTTPProvider(
+            RPC_URL,
+            request_kwargs={"timeout": 30}
+        )
+    )
 
     if not w3.is_connected():
         raise ConnectionError(
             "Blockchain tidak terhubung.\n"
-            "Pastikan Hardhat Node sedang berjalan."
+            "Periksa SEPOLIA_RPC_URL atau jalankan Hardhat Node."
+        )
+
+    if w3.eth.chain_id != CHAIN_ID:
+        raise ValueError(
+            f"Chain ID tidak sesuai. Seharusnya {CHAIN_ID} "
+            f"({NAMA_JARINGAN}), tetapi terhubung ke {w3.eth.chain_id}."
         )
 
     abi = baca_abi()
@@ -58,7 +59,7 @@ def hubungkan_blockchain():
     if len(kode_kontrak) == 0:
         raise ValueError(
             "Smart contract tidak ditemukan pada alamat tersebut.\n"
-            "Periksa alamat kontrak dan jaringan Hardhat."
+            "Periksa CONTRACT_ADDRESS dan jaringan yang aktif."
         )
 
     kontrak = w3.eth.contract(
@@ -79,19 +80,26 @@ def tes_koneksi():
     w3, kontrak = hubungkan_blockchain()
 
     print("Status koneksi: BERHASIL")
+    print("Jaringan:", NAMA_JARINGAN)
     print("Chain ID:", w3.eth.chain_id)
     print("Jumlah blok:", w3.eth.block_number)
     print("Alamat kontrak:", ALAMAT_KONTRAK)
 
-    akun = w3.eth.accounts[0]
+    akun_list = w3.eth.accounts
 
-    saldo = w3.from_wei(
-        w3.eth.get_balance(akun),
-        "ether"
-    )
-
-    print("Akun Hardhat:", akun)
-    print("Saldo akun:", saldo, "ETH")
+    if akun_list:
+        akun = akun_list[0]
+        saldo = w3.from_wei(
+            w3.eth.get_balance(akun),
+            "ether"
+        )
+        print("Akun RPC:", akun)
+        print("Saldo akun:", saldo, "ETH")
+    else:
+        print(
+            "Akun tidak tersedia lewat RPC publik. "
+            "Transaksi tulis dilakukan melalui MetaMask."
+        )
 
     alamat_pengelola = kontrak.functions.pengelola().call()
 
@@ -106,6 +114,13 @@ def tes_koneksi():
 
 def buat_donasi_uji(w3, kontrak):
     print("\n=== TES MEMBUAT DONASI ===")
+
+    if w3.eth.chain_id != 31337:
+        print(
+            "Donasi uji dilewati: fitur ini hanya untuk Hardhat Local "
+            "(akun unlocked). Untuk Sepolia, gunakan MetaMask di aplikasi."
+        )
+        return
 
     # Akun pertama bawaan Hardhat untuk pengujian lokal.
     akun = w3.eth.accounts[0]

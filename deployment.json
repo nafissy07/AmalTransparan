@@ -2,5 +2,8 @@
     "contractName": "AmalTransparan",
     "address": "0x73e6Ddf14EC793F2F86283fcc53410843d2Ac873",
     "network": "sepolia",
-    "chainId": 11155111
+    "chainId": 11155111,
+    "deploymentBlock": 12288924,
+    "deployer": "0x86960032681667e87C1FEB30aAc37F8A53c27162",
+    "explorer": "https://sepolia.etherscan.io/address/0x73e6Ddf14EC793F2F86283fcc53410843d2Ac873"
 }

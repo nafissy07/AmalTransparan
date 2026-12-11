@@ -8,7 +8,7 @@ Sering kali orang ragu berdonasi karena tidak tahu ke mana uangnya pergi. Setela
 
 AmalTransparan adalah aplikasi web pencatat donasi yang memanfaatkan teknologi blockchain. Setiap langkah perjalanan sebuah donasi, mulai dari dicatat, dikelola, disalurkan, sampai diverifikasi, disimpan di smart contract. Data di blockchain tidak bisa diubah diam-diam, sehingga siapa pun dapat memeriksa riwayat donasi kapan saja tanpa harus percaya begitu saja kepada pengelola.
 
-Proyek ini dikembangkan sebagai tugas mata kuliah Blockchain. Aplikasinya berjalan di jaringan lokal Hardhat, jadi cocok untuk pembelajaran dan demonstrasi, bukan untuk menampung dana sungguhan.
+Proyek ini dikembangkan sebagai tugas mata kuliah Blockchain. Aplikasi dapat dijalankan di jaringan lokal Hardhat untuk pengembangan, lalu di-deploy ke testnet **Sepolia** dan dihosting di **Streamlit Community Cloud** untuk demonstrasi online. Karena memakai testnet, proyek ini tidak untuk menampung dana sungguhan.
 
 ## Bagaimana cara kerjanya
 
@@ -56,7 +56,7 @@ Aplikasi terdiri dari beberapa halaman yang dipilih lewat menu di bagian atas.
 
 ## Teknologi yang dipakai
 
-Antarmuka dibuat dengan **Streamlit** sehingga seluruh aplikasi ditulis dalam Python. Jaringan blockchain lokal dan proses deploy memakai **Hardhat**, sedangkan logika donasi ditulis sebagai smart contract **Solidity**. Aplikasi membaca data kontrak lewat **web3.py**, dan transaksi ditandatangani pengguna melalui **MetaMask**. Jembatan antara Streamlit dan MetaMask di browser memakai pustaka **streamlit-js-eval**.
+Antarmuka dibuat dengan **Streamlit** sehingga seluruh aplikasi ditulis dalam Python. Smart contract **Solidity** dikompilasi dan di-deploy memakai **Hardhat**, baik ke jaringan lokal maupun ke testnet **Sepolia**. Aplikasi membaca data kontrak lewat **web3.py** dan RPC Sepolia, transaksi ditandatangani pengguna melalui **MetaMask**, dan aplikasinya dihosting di **Streamlit Community Cloud**. Jembatan antara Streamlit dan MetaMask di browser memakai pustaka **streamlit-js-eval**.
 
 ## Penjelasan kode
 
@@ -97,7 +97,7 @@ Hasilnya berupa teks JSON yang diurai lalu disimpan di `st.session_state.wallet_
 
 Semua halaman transaksi (Donasi, Kelola, Salurkan, Verifikasi, Pengawas) memakai pola yang sama:
 
-1. **Validasi** isian form, kondisi wallet, jaringan (harus 31337), dan hak akses akun.
+1. **Validasi** isian form, kondisi wallet, jaringan (`CHAIN_ID`: 11155111 untuk Sepolia, 31337 untuk Hardhat Local), dan hak akses akun.
 2. **Menyiapkan calldata.** Python menyusun data pemanggilan fungsi kontrak, misalnya:
 
    ```python
@@ -116,9 +116,10 @@ Aplikasi tidak pernah menyimpan atau meminta private key. Penandatanganan seluru
 
 Daftar donasi dibangun dari event `DonationCreated` milik kontrak:
 
-1. `event_donasi.get_logs(from_block=0, to_block="latest")` mengambil semua event, lalu ID donasi dikumpulkan dari `log["args"]["donationId"]`.
-2. Untuk setiap ID, `kontrak.functions.getDonation(id).call()` membaca data lengkapnya.
-3. Hasilnya dikumpulkan menjadi `pandas.DataFrame` bernama `data_donasi`, dengan kolom `ID`, `Kampanye`, `Donatur`, `Alamat Donatur`, `Jumlah`, `Tujuan`, `Status`, `Timestamp`, `Block`, dan `Tx Hash`.
+1. `ambil_log_donasi(w3, kontrak)` membaca event mulai dari `DEPLOY_BLOCK` (blok saat kontrak di-deploy) secara bertahap per chunk. Ini penting di Sepolia karena RPC publik membatasi jumlah blok per `eth_getLogs`.
+2. ID donasi dikumpulkan dari `log["args"]["donationId"]`.
+3. Untuk setiap ID, `kontrak.functions.getDonation(id).call()` membaca data lengkapnya.
+4. Hasilnya dikumpulkan menjadi `pandas.DataFrame` bernama `data_donasi`, dengan kolom `ID`, `Kampanye`, `Donatur`, `Alamat Donatur`, `Jumlah`, `Tujuan`, `Status`, `Timestamp`, `Block`, dan `Tx Hash`.
 
 Nomor blok dan hash transaksi diambil dari log event, bukan dari fungsi `getDonation`. Koneksi ke kontrak dibungkus `@st.cache_resource` supaya tidak dibuat ulang setiap halaman dimuat. Tombol **Segarkan Data** di halaman Info menghapus cache itu.
 
@@ -157,52 +158,99 @@ Untuk menambahkan satu halaman baru:
 3. Tambahkan cabang `elif menu_pilihan == M_LAPORAN:` di bagian halaman, sebelum blok `except`.
 4. Bila halaman itu mengirim transaksi, tambahkan juga ke `MENU_TRANSAKSI` agar bar status wallet ikut tampil.
 
-Untuk fitur yang butuh data baru dari kontrak, tambahkan fungsi di smart contract, perbarui ABI yang dipakai `blockchain_connector.py`, lalu panggil lewat `kontrak.functions.namaFungsi(...)`.
+Untuk fitur yang butuh data baru dari kontrak, tambahkan fungsi di smart contract, perbarui ABI di `abi/AmalTransparan.json` (file ini ikut repository), lalu panggil lewat `kontrak.functions.namaFungsi(...)`.
 
 ### Hal yang perlu diperhatikan
 
-- Kolom alamat di form **Pengawas** memiliki alamat bawaan. Ganti dengan alamat akun pengawas milikmu sendiri.
-- File `blockchain_connector.py` diharapkan mengembalikan dua nilai, objek `w3` dan objek `kontrak`. Alamat kontrak di dalamnya harus diperbarui setiap kali kontrak di-deploy ulang.
+- Kolom alamat di form **Pengawas** harus diisi dengan alamat wallet pengawas yang valid.
+- File `blockchain_connector.py` mengembalikan dua nilai, objek `w3` dan objek `kontrak`. Alamat kontrak, Chain ID, dan blok deploy dibaca dari secrets/env atau `deployment.json`.
+- File `abi/AmalTransparan.json` harus ikut di-commit karena folder `artifacts/` tidak ikut repository. File ini diperbarui otomatis oleh `scripts/deploy.js`.
 - Kode memakai `use_container_width` dan `st.column_config.ProgressColumn`, yang membutuhkan Streamlit versi yang cukup baru.
 
 ## Cara menjalankan
 
-Sebelum mulai, siapkan Python 3.10 atau lebih baru, Node.js 18 atau lebih baru, dan browser Chrome dengan ekstensi MetaMask.
+Prasyarat: Python 3.10+, Node.js 20+, Git, browser Chrome dengan ekstensi MetaMask, serta akun GitHub. Untuk mode Sepolia, siapkan RPC URL dengan riwayat penuh (disarankan Alchemy), akun MetaMask dengan Sepolia ETH, dan API key Etherscan untuk verifikasi.
 
-Pasang dependensi Python dan Node terlebih dahulu:
+### 1. Pasang dependensi
 
 ```bash
-pip install streamlit pandas web3 streamlit-js-eval
+pip install -r requirements.txt
 npm install
 ```
 
-Lalu jalankan tiga hal secara berurutan, masing-masing di terminal sendiri.
+### 2. Deploy smart contract ke Sepolia
 
-Jalankan jaringan blockchain lokal dan biarkan terminal ini tetap terbuka:
-
-```bash
-npx hardhat node
-```
-
-Deploy smart contract ke jaringan tersebut. Akun yang dipakai saat deploy otomatis menjadi pengelola. Catat alamat kontrak yang muncul dan pastikan `blockchain_connector.py` memakai alamat itu. Sesuaikan nama skrip dengan yang ada di proyekmu:
+Buat file `.env` di root proyek (jangan di-commit). Contoh tersedia di `.env.example`:
 
 ```bash
-npx hardhat run scripts/deploy.js --network localhost
+SEPOLIA_RPC_URL=https://eth-sepolia.g.alchemy.com/v2/API_KEY_ANDA
+DEPLOYER_PRIVATE_KEY=0xPRIVATE_KEY_AKUN_DEPLOYER
+ETHERSCAN_API_KEY=API_KEY_ETHERSCAN
 ```
 
-Terakhir, jalankan aplikasinya, yang akan terbuka di `http://localhost:8501`:
+Compile, uji, lalu deploy:
+
+```bash
+npx hardhat compile
+npx hardhat test
+npx hardhat run scripts/deploy.js --network sepolia
+```
+
+Skrip deploy akan menulis `deployment.json` (alamat, chain ID, blok deploy) dan `abi/AmalTransparan.json`. Verifikasi kontrak di Sepolia Etherscan dengan:
+
+```bash
+npx hardhat verify --network sepolia <ALAMAT_KONTRAK>
+```
+
+Akun yang dipakai saat deploy otomatis menjadi **pengelola**.
+
+### 3. Konfigurasi Streamlit
+
+Buat `.streamlit/secrets.toml` (jangan di-commit) atau isi lewat menu Secrets di Streamlit Cloud:
+
+```toml
+SEPOLIA_RPC_URL = "https://eth-sepolia.g.alchemy.com/v2/API_KEY_ANDA"
+CONTRACT_ADDRESS = "0xALAMAT_KONTRAK"
+CHAIN_ID = 11155111
+DEPLOY_BLOCK = 12288924
+```
+
+`DEPLOY_BLOCK` boleh disalin dari `deployment.json`. Jika diisi `0`, nilai dari `deployment.json` yang dipakai. Pembacaan event membutuhkan RPC dengan riwayat penuh; RPC publik seperti PublicNode menolak `eth_getLogs` untuk blok lama (error `pruned history unavailable`). Gunakan Alchemy atau provider serupa. Bila riwayat tetap tidak tersedia, aplikasi memuat daftar donasi tanpa nomor blok/hash transaksi.
+
+`deployment.json` sudah berisi alamat kontrak Sepolia hasil deploy terakhir. Tanpa secrets, aplikasi tetap dapat membaca kontrak lewat RPC publik cadangan, tetapi riwayat event lengkap sebaiknya memakai Alchemy.
+
+Jalankan aplikasi secara lokal:
 
 ```bash
 streamlit run app.py
 ```
 
+### 4. Deploy ke Streamlit Community Cloud
+
+1. Push repository ke GitHub. Pastikan `.env` dan `.streamlit/secrets.toml` tidak ikut ter-commit.
+2. Buka https://share.streamlit.io, pilih **Create app**, lalu arahkan ke repository, branch, dan entry point `app.py`.
+3. Isi Secrets dengan `SEPOLIA_RPC_URL`, `CONTRACT_ADDRESS`, `CHAIN_ID`, dan `DEPLOY_BLOCK`.
+4. Klik **Deploy**, lalu uji seluruh fungsi dari URL online.
+
+### Mode lokal (opsional)
+
+Untuk pengembangan tanpa Sepolia, jalankan node lokal lalu deploy:
+
+```bash
+npx hardhat node
+# di terminal lain
+npx hardhat run scripts/deploy.js --network localhost
+```
+
+Gunakan secrets/env `SEPOLIA_RPC_URL=http://127.0.0.1:8545` dan `CHAIN_ID=31337`. Data node lokal hilang saat node dimatikan.
+
 ## Menyiapkan MetaMask
 
-Tambahkan jaringan baru di MetaMask secara manual dengan nama **Hardhat Local**, RPC URL `http://127.0.0.1:8545`, Chain ID `31337`, dan simbol mata uang `ETH`.
+Untuk Sepolia, pilih jaringan **Sepolia** di MetaMask (Chain ID `11155111`). Aplikasi juga menyediakan tombol **Pindah ke Sepolia** di halaman Wallet jika wallet masih berada di jaringan lain.
 
-Setelah itu impor beberapa akun uji coba dari daftar yang dicetak oleh `npx hardhat node`, dengan memakai private key-nya. Pakai akun yang melakukan deploy sebagai pengelola, satu akun lain sebagai pengawas, dan akun lainnya sebagai donatur. Terakhir, buka menu **Wallet** di aplikasi dan klik **Hubungkan MetaMask**.
+Gunakan akun yang melakukan deploy sebagai **pengelola**, satu akun lain sebagai **pengawas**, dan akun lainnya sebagai **donatur**. Setiap akun membutuhkan Sepolia ETH untuk membayar gas. Buka menu **Wallet** di aplikasi lalu klik **Hubungkan MetaMask**.
 
-Private key bawaan Hardhat bersifat publik, jadi gunakan hanya di jaringan lokal dan jangan pernah mengirim dana asli ke akun tersebut.
+Private key akun Hardhat bersifat publik. Jangan pernah memakai akun testing tersebut untuk aset sungguhan.
 
 ## Contoh alur penggunaan
 
@@ -214,11 +262,11 @@ Nominal donasi dicatat sebagai data di smart contract. Kontrak belum memindahkan
 
 Kontrak juga belum menyimpan target dana untuk tiap kampanye. Karena itu progres kampanye dihitung dari seberapa banyak donasi yang sudah mencapai tahap penyaluran, bukan dari persentase terhadap target.
 
-Aplikasi hanya dirancang untuk jaringan Hardhat Local dengan Chain ID 31337. Karena node lokal tidak menyimpan data setelah dimatikan, kontrak perlu di-deploy ulang setiap kali node dimulai dari awal.
+Aplikasi diuji pada testnet Sepolia dan Streamlit Community Cloud. Karena memakai testnet, kontrak dapat di-deploy ulang kapan saja; perbarui `deployment.json`, `abi/AmalTransparan.json`, dan Secrets setelah deploy ulang.
 
 ## Jika ada masalah
 
-Bila muncul pesan bahwa aplikasi tidak dapat terhubung ke smart contract, periksa apakah `npx hardhat node` masih berjalan dan apakah alamat kontrak di `blockchain_connector.py` sama dengan hasil deploy terbaru. Bila MetaMask tidak terdeteksi, buka aplikasi lewat Chrome dengan ekstensi MetaMask aktif. Bila aplikasi meminta pindah jaringan, ganti jaringan MetaMask ke Hardhat Local. Bila transaksi gagal dengan pesan nonce setelah node dimulai ulang, buka pengaturan lanjutan MetaMask dan hapus data aktivitas tab.
+Bila aplikasi tidak dapat terhubung ke smart contract, periksa `SEPOLIA_RPC_URL`, `CONTRACT_ADDRESS`, dan `CHAIN_ID` di Secrets. Pastikan kontrak ada di jaringan tersebut dan `DEPLOY_BLOCK` sesuai hasil deploy. Bila MetaMask tidak terdeteksi, buka aplikasi lewat browser dengan ekstensi MetaMask aktif. Bila transaksi gagal karena nonce, buka pengaturan lanjutan MetaMask dan hapus data aktivitas tab. Bila verifikasi Etherscan gagal karena bytecode tidak cocok, deploy ulang kontrak dengan source saat ini lalu jalankan verifikasi lagi.
 
 ## Lisensi
 

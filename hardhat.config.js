@@ -48,15 +48,22 @@ module.exports = {
     }
   },
 
-  networks: process.env.SEPOLIA_RPC_URL
-    ? {
-        sepolia: {
-          url: process.env.SEPOLIA_RPC_URL,
-          chainId: 11155111,
-          accounts: process.env.DEPLOYER_PRIVATE_KEY
-            ? [process.env.DEPLOYER_PRIVATE_KEY]
-            : []
-        }
-      }
-    : {}
+  networks: {
+    sepolia: {
+      // Fallback RPC publik hanya agar config valid saat menjalankan test.
+      // Untuk deploy, isi SEPOLIA_RPC_URL di .env.
+      url: process.env.SEPOLIA_RPC_URL
+        || "https://ethereum-sepolia-rpc.publicnode.com",
+      chainId: 11155111,
+      accounts: process.env.DEPLOYER_PRIVATE_KEY
+        ? [process.env.DEPLOYER_PRIVATE_KEY]
+        : []
+    }
+  },
+
+  // Diperlukan untuk "npx hardhat verify --network sepolia".
+  // Isi ETHERSCAN_API_KEY di file .env (jangan di-commit).
+  etherscan: {
+    apiKey: process.env.ETHERSCAN_API_KEY || ""
+  }
 };

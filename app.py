@@ -1,13 +1,17 @@
-import os
 import streamlit as st
 import pandas as pd
 import json
 from datetime import datetime
 from html import escape
-from blockchain_connector import hubungkan_blockchain
+from blockchain_connector import (
+    hubungkan_blockchain,
+    ambil_log_donasi,
+    ambil_id_donasi,
+    CHAIN_ID,
+    NAMA_JARINGAN,
+    DEPLOY_BLOCK
+)
 from streamlit_js_eval import streamlit_js_eval
-
-CHAIN_ID_SEPOLIA = 11155111
 
 # ==========================================
 # KONFIGURASI HALAMAN
@@ -815,7 +819,7 @@ if "kampanye_aktif" not in st.session_state:
 # BAR MEREK + NAVIGASI
 # ==========================================
 
-h("""
+h(f"""
 <div class="brandbar">
 <div class="brand-left">
 <div class="brand-logo">🤝</div>
@@ -825,7 +829,7 @@ h("""
 </div>
 </div>
 <div class="brand-right">
-<span class="pill">Sepolia Testnet</span>
+<span class="pill">{NAMA_JARINGAN}</span>
 <span class="pill">Smart Contract</span>
 <span class="pill">NFT Bukti Donasi</span>
 </div>
@@ -863,6 +867,48 @@ menu_pilihan = st.radio(
 # - Halaman baca saja  : tidak ditampilkan
 
 MENU_TRANSAKSI = (M_DONASI, M_KELOLA, M_SALURKAN, M_VERIFIKASI, M_PENGAWAS)
+
+# JavaScript untuk meminta MetaMask pindah ke Sepolia (Chain ID 11155111).
+JS_PINDAH_SEPOLIA = """
+(async () => {
+    const provider = window.parent.ethereum || window.ethereum;
+
+    if (!provider) {
+        return JSON.stringify({ error: "MetaMask tidak ditemukan." });
+    }
+
+    try {
+        await provider.request({
+            method: "wallet_switchEthereumChain",
+            params: [{ chainId: "0xaa36a7" }]
+        });
+        return JSON.stringify({ ok: true });
+    } catch (error) {
+        if (error.code === 4902) {
+            try {
+                await provider.request({
+                    method: "wallet_addEthereumChain",
+                    params: [{
+                        chainId: "0xaa36a7",
+                        chainName: "Sepolia",
+                        nativeCurrency: {
+                            name: "Sepolia ETH",
+                            symbol: "ETH",
+                            decimals: 18
+                        },
+                        rpcUrls: ["https://ethereum-sepolia-rpc.publicnode.com"],
+                        blockExplorerUrls: ["https://sepolia.etherscan.io"]
+                    }]
+                });
+                return JSON.stringify({ ok: true });
+            } catch (error2) {
+                return JSON.stringify({ error: error2.message });
+            }
+        }
+        return JSON.stringify({ error: error.message });
+    }
+})()
+"""
 
 wallet_penuh = menu_pilihan == M_WALLET
 wallet_ringkas = menu_pilihan in MENU_TRANSAKSI
@@ -993,16 +1039,16 @@ if wallet_ringkas:
 
             alamat_pendek = wallet["account"][:6] + "…" + wallet["account"][-4:]
 
-            if wallet.get("chainId") == CHAIN_ID_SEPOLIA:
+            if wallet.get("chainId") == CHAIN_ID:
                 h(
                     '<div class="wallet-bar"><span class="wdot on"></span>'
                     f'<b>{alamat_pendek}</b>'
-                    f'<span>{float(wallet["balanceEth"]):.4f} SepoliaETH</span></div>'
+                    f'<span>{float(wallet["balanceEth"]):.4f} ETH</span></div>'
                 )
             else:
                 h(
                     '<div class="wallet-bar"><span class="wdot warn"></span>'
-                    '<span>Pilih jaringan Sepolia di MetaMask</span></div>'
+                    f'<span>Pilih jaringan {NAMA_JARINGAN} di MetaMask</span></div>'
                 )
 
         else:
@@ -1049,12 +1095,36 @@ elif wallet_penuh:
             st.write("**Alamat Wallet:**")
             st.code(alamat_wallet)
 
-            if chain_id_wallet == CHAIN_ID_SEPOLIA:
-                st.success("Jaringan sesuai: Sepolia.")
+            if chain_id_wallet == CHAIN_ID:
+                st.success(f"Jaringan sesuai: {NAMA_JARINGAN}.")
             else:
                 st.warning(
-                    "Pilih jaringan Sepolia pada MetaMask."
+                    f"Pilih jaringan {NAMA_JARINGAN} pada MetaMask."
                 )
+
+                if CHAIN_ID == 11155111:
+                    if st.button(
+                        "🔀 Pindah ke Sepolia",
+                        key="pindah_ke_sepolia"
+                    ):
+                        hasil_pindah = streamlit_js_eval(
+                            js_expressions=JS_PINDAH_SEPOLIA,
+                            want_output=True,
+                            key="PINDAH_JARINGAN_SEPOLIA"
+                        )
+
+                        if hasil_pindah and hasil_pindah != "null":
+                            data_pindah = (
+                                json.loads(hasil_pindah)
+                                if isinstance(hasil_pindah, str)
+                                else hasil_pindah
+                            )
+
+                            if data_pindah.get("error"):
+                                st.error(data_pindah["error"])
+                            else:
+                                st.session_state.wallet_request_id += 1
+                                st.rerun()
 
     else:
         st.info(
@@ -1077,7 +1147,7 @@ try:
     w3, kontrak = koneksi_kontrak()
 
     if menu_pilihan == M_INFO:
-        st.success("Blockchain Sepolia berhasil terhubung!")
+        st.success(f"Blockchain {NAMA_JARINGAN} berhasil terhubung!")
 
     alamat_pengelola = kontrak.functions.pengelola().call()
 
@@ -1088,24 +1158,26 @@ try:
     seluruh_id = []
     log_donasi = []
 
-    # Baca ID donasi langsung dari mapping (tidak bergantung pada eth_getLogs,
-    # karena free tier RPC membatasi rentang blok)
     try:
-        nomor = 1
-        while int(kontrak.functions.donations(nomor).call()[0]) != 0:
-            seluruh_id.append(nomor)
-            nomor += 1
-    except Exception as error:
-        st.warning("Data donasi belum dapat dibaca: " + str(error))
+        log_donasi = ambil_log_donasi(w3, kontrak)
 
-    # Log event hanya untuk nomor blok & hash transaksi (opsional)
-    try:
-        log_donasi = kontrak.events.DonationCreated().get_logs(
-            from_block=int(os.getenv("DEPLOY_BLOCK", "0")),
-            to_block="latest"
+        seluruh_id = sorted({
+            int(log["args"]["donationId"])
+            for log in log_donasi
+        })
+
+    except Exception as error:
+        st.warning(
+            "Riwayat event belum dapat dibaca: " + str(error)
+            + " RPC ini tidak menyimpan riwayat penuh. Gunakan RPC seperti "
+            "Alchemy, atau daftar donasi dimuat tanpa nomor blok/hash."
         )
-    except Exception:
-        log_donasi = []
+
+        # Fallback: baca ID donasi langsung dari kontrak (tanpa event).
+        try:
+            seluruh_id = ambil_id_donasi(kontrak)
+        except Exception:
+            seluruh_id = []
 
     daftar_donasi = []
 
@@ -1315,8 +1387,8 @@ try:
             elif not wallet or "account" not in wallet:
                 st.error("Hubungkan MetaMask terlebih dahulu.")
 
-            elif wallet.get("chainId") != CHAIN_ID_SEPOLIA:
-                st.error("Pilih jaringan Sepolia di MetaMask.")
+            elif wallet.get("chainId") != CHAIN_ID:
+                st.error(f"Pilih jaringan {NAMA_JARINGAN} di MetaMask.")
 
             else:
                 try:
@@ -1472,8 +1544,8 @@ try:
                 elif not wallet_kelola or "account" not in wallet_kelola:
                     st.error("Hubungkan MetaMask terlebih dahulu.")
 
-                elif wallet_kelola.get("chainId") != CHAIN_ID_SEPOLIA:
-                    st.error("Pilih jaringan Sepolia.")
+                elif wallet_kelola.get("chainId") != CHAIN_ID:
+                    st.error(f"Pilih jaringan {NAMA_JARINGAN}.")
 
                 elif wallet_kelola["account"].lower() != alamat_pengelola.lower():
                     st.error(
@@ -1667,8 +1739,8 @@ try:
                 elif not wallet_penyaluran:
                     st.error("Hubungkan MetaMask terlebih dahulu.")
 
-                elif wallet_penyaluran.get("chainId") != CHAIN_ID_SEPOLIA:
-                    st.error("Pilih jaringan Sepolia.")
+                elif wallet_penyaluran.get("chainId") != CHAIN_ID:
+                    st.error(f"Pilih jaringan {NAMA_JARINGAN}.")
 
                 elif wallet_penyaluran.get("account", "").lower() != (
                     alamat_pengelola.lower()
@@ -1830,8 +1902,8 @@ try:
                 if not wallet_verifikasi or "account" not in wallet_verifikasi:
                     st.error("Hubungkan MetaMask terlebih dahulu.")
 
-                elif wallet_verifikasi.get("chainId") != CHAIN_ID_SEPOLIA:
-                    st.error("Pilih jaringan Sepolia.")
+                elif wallet_verifikasi.get("chainId") != CHAIN_ID:
+                    st.error(f"Pilih jaringan {NAMA_JARINGAN}.")
 
                 elif wallet_verifikasi["account"].lower() != alamat_pengawas.lower():
                     st.error(
@@ -1965,7 +2037,7 @@ try:
             with st.form("form_daftar_pengawas"):
                 alamat_pengawas_baru = st.text_input(
                     "Alamat Wallet Pengawas",
-                    value="0x5eaFb8348d346e70C36154D9b80fc0228273E799"
+                    placeholder="0x..."
                 )
 
                 submit_pengawas = st.form_submit_button(
@@ -1976,11 +2048,14 @@ try:
         if submit_pengawas:
             wallet_pengelola = st.session_state.get("wallet_data")
 
-            if not wallet_pengelola or "account" not in wallet_pengelola:
+            if not alamat_pengawas_baru.strip():
+                st.error("Alamat wallet pengawas wajib diisi.")
+
+            elif not wallet_pengelola or "account" not in wallet_pengelola:
                 st.error("Hubungkan MetaMask terlebih dahulu.")
 
-            elif wallet_pengelola.get("chainId") != CHAIN_ID_SEPOLIA:
-                st.error("Pilih jaringan Sepolia.")
+            elif wallet_pengelola.get("chainId") != CHAIN_ID:
+                st.error(f"Pilih jaringan {NAMA_JARINGAN}.")
 
             elif wallet_pengelola["account"].lower() != alamat_pengelola.lower():
                 st.error("Gunakan akun MetaMask milik pengelola.")
@@ -2436,12 +2511,14 @@ try:
                         "ID", ascending=False
                     ).iterrows():
                         tx = str(r.get("Tx Hash", "-"))
+                        blok = int(r.get("Block", 0) or 0)
+                        info_blok = f"Blok {blok} · " if blok > 0 else ""
                         isi_aktivitas += (
                             f'<div class="feed-item"><div class="feed-dot s{int(r["Status"])}"></div>'
                             f'<div class="feed-body"><b>{escape(str(r["Donatur"]))}</b> '
                             f'mencatat donasi {rupiah(r["Jumlah"])} {chip_status(r["Status"])}'
                             f'<div class="feed-meta">#{int(r["ID"])} · {waktu_fmt(r["Timestamp"])} · '
-                            f'Blok {int(r.get("Block", 0))} · Tx {pendek(tx, 8, 6)}</div>'
+                            f'{info_blok}Tx {pendek(tx, 8, 6)}</div>'
                             f'</div></div>'
                         )
 
@@ -2716,7 +2793,7 @@ try:
 
         with col4:
             st.info(
-                f"**Jaringan:** Sepolia Testnet\n\n"
+                f"**Jaringan:** {NAMA_JARINGAN}\n\n"
                 f"**Chain ID:** {w3.eth.chain_id}\n\n"
                 f"**Jumlah Blok:** {w3.eth.block_number}"
             )
@@ -2729,6 +2806,14 @@ try:
 
         st.write("**Alamat Pengelola:**")
         st.code(alamat_pengelola)
+
+        st.write("**Blok deploy kontrak:**", DEPLOY_BLOCK)
+
+        if CHAIN_ID == 11155111:
+            st.markdown(
+                "[Lihat kontrak di Sepolia Etherscan]"
+                f"(https://sepolia.etherscan.io/address/{kontrak.address})"
+            )
 
         if st.button("🔄 Segarkan Data"):
 
@@ -2743,8 +2828,8 @@ except Exception as error:
     st.code(str(error))
 
     st.info(
-        "Pastikan RPC Sepolia di .env benar dan alamat "
-        "smart contract sesuai dengan jaringan yang aktif."
+        "Periksa SEPOLIA_RPC_URL, CONTRACT_ADDRESS, dan CHAIN_ID di "
+        "secrets/env. Untuk mode lokal, pastikan Hardhat Node berjalan."
     )
 
 
