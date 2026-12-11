@@ -1142,6 +1142,25 @@ def koneksi_kontrak():
     return hubungkan_blockchain()
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def ambil_log_donasi_tercache(_w3, _kontrak, blok_terakhir):
+    """Cache pembacaan event per blok terakhir.
+
+    Kunci cache memakai nomor blok, sehingga data langsung segar begitu
+    ada blok baru (mis. setelah transaksi sendiri) tanpa kehilangan
+    manfaat cache saat banyak pengguna membuka halaman bersamaan.
+    """
+    events = ambil_log_donasi(_w3, _kontrak)
+    return [
+        {
+            "args": {"donationId": int(lg["args"]["donationId"])},
+            "blockNumber": int(lg["blockNumber"]),
+            "transactionHash": bytes(lg["transactionHash"]),
+        }
+        for lg in events
+    ]
+
+
 try:
 
     w3, kontrak = koneksi_kontrak()
@@ -1159,7 +1178,11 @@ try:
     log_donasi = []
 
     try:
-        log_donasi = ambil_log_donasi(w3, kontrak)
+        log_donasi = ambil_log_donasi_tercache(
+            w3,
+            kontrak,
+            w3.eth.block_number
+        )
 
         seluruh_id = sorted({
             int(log["args"]["donationId"])
