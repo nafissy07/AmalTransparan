@@ -212,7 +212,7 @@ Buat `.streamlit/secrets.toml` (jangan di-commit) atau isi lewat menu Secrets di
 SEPOLIA_RPC_URL = "https://eth-sepolia.g.alchemy.com/v2/API_KEY_ANDA"
 CONTRACT_ADDRESS = "0xALAMAT_KONTRAK"
 CHAIN_ID = 11155111
-DEPLOY_BLOCK = 12288924
+DEPLOY_BLOCK = 12314986
 ```
 
 `DEPLOY_BLOCK` boleh disalin dari `deployment.json`. Jika diisi `0`, nilai dari `deployment.json` yang dipakai. Pembacaan event membutuhkan RPC dengan riwayat penuh; RPC publik seperti PublicNode menolak `eth_getLogs` untuk blok lama (error `pruned history unavailable`). Gunakan Alchemy atau provider serupa. Bila riwayat tetap tidak tersedia, aplikasi memuat daftar donasi tanpa nomor blok/hash transaksi.

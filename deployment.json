@@ -1,9 +1,8 @@
 {
     "contractName": "AmalTransparan",
-    "address": "0x73e6Ddf14EC793F2F86283fcc53410843d2Ac873",
+    "address": "0x0aBA852Fc5708de5a7c4c93E52bC943897154ac7",
     "network": "sepolia",
     "chainId": 11155111,
-    "deploymentBlock": 12288924,
-    "deployer": "0x86960032681667e87C1FEB30aAc37F8A53c27162",
-    "explorer": "https://sepolia.etherscan.io/address/0x73e6Ddf14EC793F2F86283fcc53410843d2Ac873"
+    "deploymentBlock": 12314986,
+    "explorer": "https://sepolia.etherscan.io/address/0x0aBA852Fc5708de5a7c4c93E52bC943897154ac7"
 }
